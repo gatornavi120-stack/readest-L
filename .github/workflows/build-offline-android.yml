@@ -9,6 +9,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -47,3 +49,4 @@ jobs:
         with:
           name: readest-offline-light-apk
           path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk/arm64/release/*.apk
+          
