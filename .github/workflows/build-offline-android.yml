@@ -13,7 +13,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       # Version is intentionally omitted so it uses packageManager (pnpm@11.1.1) from package.json
       - name: Setup pnpm
@@ -47,4 +47,3 @@ jobs:
         with:
           name: readest-offline-light-apk
           path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk/arm64/release/*.apk
-          
