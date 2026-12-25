@@ -1,39 +1,50 @@
 name: Build Light Offline Android APK
+
 on:
-workflow_dispatch:
+  workflow_dispatch:
+
 jobs:
-build-android:
-runs-on: ubuntu-latest
-steps:
-- name: Checkout code
-uses: actions/checkout@v4
-- name: Setup Node.js
-uses: actions/setup-node@v4
-with:
-node-version: 20
-# Version is intentionally omitted so it uses packageManager (pnpm@11.1.1) from package.json
-- name: Setup pnpm
-uses: pnpm/action-setup@v4
-- name: Setup Rust (with cache for speed)
-uses: dtolnay/rust-toolchain@stable
-with:
-targets: aarch64-linux-android
-- name: Cache Rust build
-uses: Swatinem/rust-cache@v2
-with:
-workspaces: apps/readest-app/src-tauri
-- name: Setup Java & Android SDK
-uses: actions/setup-java@v4
-with:
-distribution: temurin
-java-version: 17
-- name: Install dependencies
-run: pnpm install --frozen-lockfile
-- name: Build single light release APK (ARM64 only)
-working-directory: apps/readest-app
-run: npx tauri android build --apk --target aarch64
-- name: Upload APK
-uses: actions/upload-artifact@v4
-with:
-name: readest-offline-light-apk
-path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk/arm64/release/*.apk
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Version is intentionally omitted so it uses packageManager (pnpm@11.1.1) from package.json
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Rust (with cache for speed)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/readest-app/src-tauri
+
+      - name: Setup Java & Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build single light release APK (ARM64 only)
+        working-directory: apps/readest-app
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: readest-offline-light-apk
+          path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk/arm64/release/*.apk
+          
