@@ -42,6 +42,9 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -56,7 +59,20 @@ jobs:
               <color name="ic_launcher_background">#FFFFFF</color>
           </resources>
           EOF
+
+          # Phase 1 strip hook (reversible): remove non-arm64 native libs if Gradle copied any
+          rm -rf src-tauri/gen/android/app/src/main/jniLibs/armeabi-v7a \
+                 src-tauri/gen/android/app/src/main/jniLibs/x86 \
+                 src-tauri/gen/android/app/src/main/jniLibs/x86_64
+
           npx tauri android build --apk --target aarch64
+
+      - name: Inspect APK contents (size breakdown)
+        run: |
+          APK_PATH=$(find apps/readest-app/src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "APK: $APK_PATH"
+          ls -lh "$APK_PATH"
+          unzip -l "$APK_PATH" | sort -k1 -n -r | head -n 30
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
