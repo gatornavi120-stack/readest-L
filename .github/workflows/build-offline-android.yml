@@ -1,82 +1,100 @@
 name: Build Light Offline Android APK
-
 on:
-  workflow_dispatch:
-
+workflow_dispatch:
 jobs:
-  build-android:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Initialize submodules
-        run: |
-          git submodule sync --recursive
-          git submodule update --init --recursive
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      # Version is intentionally omitted so it uses packageManager (pnpm@11.1.1) from package.json
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Rust (with cache for speed)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/readest-app/src-tauri
-
-      - name: Setup Java & Android SDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Cache Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Initialize Android project & Build single light release APK (ARM64 only)
-        working-directory: apps/readest-app
-        run: |
-          npx tauri android init --ci || true
-          mkdir -p src-tauri/gen/android/app/src/main/res/values
-          cat << 'EOF' > src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <color name="ic_launcher_background">#FFFFFF</color>
-          </resources>
-          EOF
-
-          # Phase 1 strip hook (reversible): remove non-arm64 native libs if Gradle copied any
-          rm -rf src-tauri/gen/android/app/src/main/jniLibs/armeabi-v7a \
-                 src-tauri/gen/android/app/src/main/jniLibs/x86 \
-                 src-tauri/gen/android/app/src/main/jniLibs/x86_64
-
-          npx tauri android build --apk --target aarch64
-
-      - name: Inspect APK contents (size breakdown)
-        run: |
-          APK_PATH=$(find apps/readest-app/src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          echo "APK: $APK_PATH"
-          ls -lh "$APK_PATH"
-          unzip -l "$APK_PATH" | sort -k1 -n -r | head -n 30
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: readest-offline-light-apk
-          path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          
+build-android:
+runs-on: ubuntu-latest
+env:
+CARGO_PROFILE_RELEASE_LTO: "thin"
+CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+CARGO_PROFILE_RELEASE_STRIP: "symbols"
+CARGO_PROFILE_RELEASE_OPT_LEVEL: "z"
+steps:
+- name: Checkout code
+uses: actions/checkout@v4
+with:
+submodules: recursive
+- name: Initialize submodules
+run: |
+git submodule sync --recursive
+git submodule update --init --recursive
+- name: Setup Node.js
+uses: actions/setup-node@v4
+with:
+node-version: 22
+- name: Setup pnpm
+uses: pnpm/action-setup@v4
+- name: Setup Rust (with cache for speed)
+uses: dtolnay/rust-toolchain@stable
+with:
+targets: aarch64-linux-android
+- name: Cache Rust build
+uses: Swatinem/rust-cache@v2
+with:
+workspaces: apps/readest-app/src-tauri
+- name: Setup Java & Android SDK
+uses: actions/setup-java@v4
+with:
+distribution: temurin
+java-version: 17
+- name: Cache Gradle
+uses: gradle/actions/setup-gradle@v4
+- name: Install dependencies
+run: pnpm install --frozen-lockfile
+- name: Initialize Android project & Configure offline/ARM64 build
+working-directory: apps/readest-app
+run: |
+set -euo pipefail
+npx tauri android init --ci || true
+mkdir -p src-tauri/gen/android/app/src/main/res/values
+cat << 'EOF' > src-tauri/gen/android/app/src/main/res/values/ic_launcher_background.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+<color name="ic_launcher_background">#FFFFFF</color>
+</resources>
+EOF
+GRADLE_KTS="src-tauri/gen/android/app/build.gradle.kts"
+if [ -f "$GRADLE_KTS" ] && ! grep -q "arm64-v8a" "$GRADLE_KTS"; then
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src-tauri/gen/android/app/build.gradle.kts")
+txt = p.read_text()
+if "ndk {" in txt and "abiFilters" not in txt:
+txt = txt.replace("ndk {", 'ndk {\n            abiFilters += listOf("arm64-v8a")', 1)
+p.write_text(txt)
+PY
+fi
+MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+if [ -f "MANIFEST" ]; then
+python3 - << 'PY'
+from pathlib import Path
+p = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
+xml = p.read_text()
+xml = xml.replace('<uses-permission android:name="android.permission.INTERNET" />', '<!-- stripped INTERNET for offline build -->')
+if "android.intent.action.TTS_SERVICE" not in xml:
+queries = """
+<queries>
+<intent>
+<action android:name="android.intent.action.TTS_SERVICE" />
+</intent>
+</queries>
+"""
+xml = xml.replace("</manifest>", queries + "\n</manifest>")
+p.write_text(xml)
+PY
+fi
+rm -rf src-tauri/gen/android/app/src/main/jniLibs/armeabi-v7a src-tauri/gen/android/app/src/main/jniLibs/x86 src-tauri/gen/android/app/src/main/jniLibs/x86_64
+- name: Build single light release APK (ARM64 only)
+working-directory: apps/readest-app
+run: npx tauri android build --apk --target aarch64
+- name: Inspect APK contents (size breakdown)
+run: |
+APK_PATH=(find apps/readest-app/src-tauri/gen/android/app/build/outputs/apk -name ".apk" | head -n 1)
+echo "APK: $APK_PATH"
+ls -lh "$APK_PATH"
+unzip -l "$APK_PATH" | sort -k1 -n -r | head -n 30
+- name: Upload APK
+uses: actions/upload-artifact@v4
+with:
+name: readest-offline-light-apk
+path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk//.apk
