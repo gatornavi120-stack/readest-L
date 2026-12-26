@@ -65,7 +65,7 @@ p.write_text(txt)
 PY
 fi
 MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
-if [ -f "MANIFEST" ]; then
+if [ -f "$MANIFEST" ]; then
 python3 - << 'PY'
 from pathlib import Path
 p = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
@@ -83,13 +83,15 @@ xml = xml.replace("</manifest>", queries + "\n</manifest>")
 p.write_text(xml)
 PY
 fi
-rm -rf src-tauri/gen/android/app/src/main/jniLibs/armeabi-v7a src-tauri/gen/android/app/src/main/jniLibs/x86 src-tauri/gen/android/app/src/main/jniLibs/x86_64
+rm -rf src-tauri/gen/android/app/src/main/jniLibs/armeabi-v7a 
+src-tauri/gen/android/app/src/main/jniLibs/x86 
+src-tauri/gen/android/app/src/main/jniLibs/x86_64
 - name: Build single light release APK (ARM64 only)
 working-directory: apps/readest-app
 run: npx tauri android build --apk --target aarch64
 - name: Inspect APK contents (size breakdown)
 run: |
-APK_PATH=(find apps/readest-app/src-tauri/gen/android/app/build/outputs/apk -name ".apk" | head -n 1)
+APK_PATH=$(find apps/readest-app/src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
 echo "APK: $APK_PATH"
 ls -lh "$APK_PATH"
 unzip -l "$APK_PATH" | sort -k1 -n -r | head -n 30
@@ -97,4 +99,4 @@ unzip -l "$APK_PATH" | sort -k1 -n -r | head -n 30
 uses: actions/upload-artifact@v4
 with:
 name: readest-offline-light-apk
-path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk//.apk
+path: apps/readest-app/src-tauri/gen/android/app/build/outputs/apk//*.apk
